@@ -69,6 +69,11 @@ objc2-foundation = "0.3.2"
 objc2-quartz-core = "0.3.2"
 objc2-screen-capture-kit = "0.3.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Talking to the X11 server in pure Rust, so no system X11 library is
+# needed. MIT or Apache.
+x11rb = { version = "0.14.0", features = ["randr", "xtest", "xinput", "xfixes", "shape", "shm", "record"] }
+
 [dev-dependencies]
 tempfile = "3.27.0"
 

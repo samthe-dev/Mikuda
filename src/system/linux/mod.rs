@@ -1,3 +1,9 @@
+//! Linux, phase N9. X11 first, then Wayland.
+//!
+//! The pieces are built one at a time, in the order screen, control, safety,
+//! character, voice, actions. Until a piece is built and tried on a real
+//! computer, it says so plainly and the abilities stay off.
+
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -10,7 +16,13 @@ use crate::{
     screen::{Monitor, Picture},
 };
 
-const NOT_BUILT: &str = "That is not built on Linux yet.";
+mod session;
+
+/// Why a screen piece cannot work yet: not built, the wrong kind of
+/// session, or no desktop at all. The doctor shows these words as they are.
+fn trouble() -> String {
+    session::session().trouble().into()
+}
 
 pub struct Linux;
 
@@ -34,6 +46,7 @@ impl System for Linux {
     }
 
     fn abilities(&self) -> Abilities {
+        // Switched on piece by piece, only after each is tried live.
         Abilities::NONE
     }
 
@@ -47,11 +60,11 @@ impl System for Linux {
     }
 
     fn monitors(&self) -> Result<Vec<Monitor>, String> {
-        Err(NOT_BUILT.into())
+        Err(trouble())
     }
 
     fn capture(&self, _: &Monitor) -> Result<Picture, String> {
-        Err(NOT_BUILT.into())
+        Err(trouble())
     }
 
     fn front(&self) -> Option<Front> {
@@ -63,11 +76,11 @@ impl System for Linux {
     }
 
     fn send(&self, _: Input) -> Result<(), String> {
-        Err(NOT_BUILT.into())
+        Err(trouble())
     }
 
     fn watch(&self, _: Inbox) -> Result<(), String> {
-        Err(NOT_BUILT.into())
+        Err(trouble())
     }
 
     fn watching(&self) -> bool {
@@ -91,6 +104,6 @@ impl System for Linux {
     }
 
     fn open(&self, _: &Launch) -> Result<(), String> {
-        Err(NOT_BUILT.into())
+        Err(trouble())
     }
 }
