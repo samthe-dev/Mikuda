@@ -82,6 +82,8 @@ serde = "1"
 cpal = "0.16"
 # Loading the sherpa-onnx library. ISC.
 libloading = "0.8"
+# Local time from the system clock. MIT or Apache.
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3.27.0"

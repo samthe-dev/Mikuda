@@ -296,7 +296,7 @@ pub fn choose(system: &dyn System, words: &[&str]) -> Result<String, String> {
         let home = codex::home(system)?;
         if !codex::signed_in(&home) {
             text += "\n";
-            text += &codex::sign_in_words(&home);
+            text += &codex::sign_in_words(system, &home);
         }
     }
     if choice == Choice::GeminiLive && gemini_key(system).is_none() {
@@ -1923,7 +1923,7 @@ pub fn choices(system: &dyn System) -> Vec<(Choice, Option<String>)> {
                 None => Some("Codex is not installed.".to_string()),
                 Some(_) => match codex::home(system) {
                     Ok(home) if codex::signed_in(&home) => None,
-                    Ok(home) => Some(codex::sign_in_words(&home)),
+                    Ok(home) => Some(codex::sign_in_words(system, &home)),
                     Err(why) => Some(why),
                 },
             },

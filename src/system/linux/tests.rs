@@ -743,3 +743,66 @@ fn linux_desktop_voice_files_and_talk_key() {
     assert_eq!(states, vec![true, false], "down then up");
     let _ = std::fs::remove_dir_all(&into);
 }
+
+#[test]
+#[ignore = "needs a session bus with a keyring"]
+fn linux_desktop_secrets_files_and_autostart() {
+    use crate::system::Place;
+    let system = Linux;
+
+    // A key kept in the keyring comes back, and goes when removed.
+    system
+        .keep_secret("mikuda-test-key", Some("not-a-real-key"))
+        .unwrap();
+    assert_eq!(
+        system.secret("mikuda-test-key").as_deref(),
+        Some("not-a-real-key")
+    );
+    system.keep_secret("mikuda-test-key", None).unwrap();
+    assert_eq!(system.secret("mikuda-test-key"), None);
+
+    // Sealed words are hidden and come back.
+    let sealed = system.seal(b"numbers of a voice").unwrap();
+    assert!(!sealed.windows(7).any(|part| part == b"numbers"));
+    assert_eq!(system.unseal(&sealed).unwrap(), b"numbers of a voice");
+
+    // Trash and back, with a Bangla name.
+    let folder = std::env::temp_dir().join("mikuda-files-test");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("বাংলা note.txt");
+    std::fs::write(&file, b"hello").unwrap();
+    let files = system.files().unwrap();
+    files.recycle(std::slice::from_ref(&file)).unwrap();
+    assert!(!file.exists());
+    files.restore(&file).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"hello");
+
+    // Zip and unzip, never replacing.
+    let archive = folder.join("notes.zip");
+    files
+        .zip(std::slice::from_ref(&file), &archive, &|| false)
+        .unwrap();
+    let out = folder.join("out");
+    files.unzip(&archive, &out, &|| false).unwrap();
+    let found = std::fs::read_dir(&out)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .count();
+    assert!(found >= 1, "something came out of the archive");
+
+    // Places and autostart.
+    assert!(files.place(Place::Desktop).is_ok() || files.place(Place::Downloads).is_ok());
+    system.start_with_system(true).unwrap();
+    assert_eq!(system.starts_with_system(), Some(true));
+    system.start_with_system(false).unwrap();
+    assert_eq!(system.starts_with_system(), Some(false));
+
+    // One Mikuda at a time.
+    let asked = system.only_one(false);
+    if let Some(asked) = asked {
+        assert!(!asked());
+        assert!(system.only_one(false).is_none());
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}

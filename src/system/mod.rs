@@ -30,6 +30,8 @@ mod linux;
 mod mac;
 mod mac_keys;
 mod single_file;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod together;
 pub mod voice_pack;
 #[cfg(any(windows, target_os = "linux"))]
 mod voice_process;
@@ -263,6 +265,11 @@ pub trait Files: Send + Sync {
 
 pub trait System: Send + Sync {
     fn name(&self) -> &'static str;
+    /// How a person sets a variable in their own shell, in words they can
+    /// copy. The default is the Unix way.
+    fn set_variable(&self, name: &str, value: &str) -> String {
+        format!("export {name}={value}")
+    }
 
     /// What is possible here, right now.
     fn abilities(&self) -> Abilities;

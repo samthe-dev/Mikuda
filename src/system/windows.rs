@@ -68,6 +68,10 @@ impl System for Windows {
         "Windows"
     }
 
+    fn set_variable(&self, name: &str, value: &str) -> String {
+        format!("set {name}={value}")
+    }
+
     /// Tried on the user's real computer on 2026-12-18 (live tests 3 to 9):
     /// watching, pictures, typing, taking over, Esc twice and Confirm.
     fn abilities(&self) -> Abilities {

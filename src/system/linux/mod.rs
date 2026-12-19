@@ -18,10 +18,13 @@ use crate::{
 };
 
 mod clipboard;
+mod desktop;
+mod files;
 mod input;
 mod open;
 mod open_windows;
 mod screen;
+mod secrets;
 mod session;
 mod sound;
 mod stage;
@@ -197,6 +200,84 @@ impl System for Linux {
 
     fn apps(&self) -> Vec<(String, Launch)> {
         open::apps()
+    }
+
+    fn font(&self) -> Option<&'static str> {
+        desktop::font()
+    }
+
+    fn animations(&self) -> bool {
+        desktop::animations()
+    }
+
+    fn keep_with_us(&self, child: &std::process::Child) {
+        super::together::keep(child);
+    }
+
+    fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        secrets::seal(plain)
+    }
+
+    fn unseal(&self, sealed: &[u8]) -> Result<Vec<u8>, String> {
+        secrets::unseal(sealed)
+    }
+
+    fn opened_as_app(&self) -> bool {
+        desktop::opened_as_app()
+    }
+
+    fn main_key(&self) -> &'static str {
+        "win"
+    }
+
+    fn files(&self) -> Option<&dyn super::Files> {
+        Some(files::files())
+    }
+
+    fn local_time(&self) -> Option<u32> {
+        desktop::local_time()
+    }
+
+    fn beep(&self) {
+        desktop::beep();
+    }
+
+    fn only_one(&self, close: bool) -> Option<super::CloseAsked> {
+        super::single_file::claim_in(&self.data_folder()?, close)
+    }
+
+    fn app_window(
+        &self,
+        first: &str,
+        _quick: &str,
+        _shell: mpsc::Sender<super::Shell>,
+    ) -> Result<bool, String> {
+        desktop::app_window(first)
+    }
+
+    fn secret(&self, name: &str) -> Option<String> {
+        secrets::secret(name)
+    }
+
+    fn keep_secret(&self, name: &str, value: Option<&str>) -> Result<(), String> {
+        secrets::keep_secret(name, value)
+    }
+
+    fn starts_with_system(&self) -> Option<bool> {
+        desktop::starts_with_system()
+    }
+
+    fn start_with_system(&self, on: bool) -> Result<(), String> {
+        desktop::start_with_system(on)
+    }
+
+    fn microphone_allowed(&self) -> Option<bool> {
+        // Nothing on Linux needs allowing first.
+        Some(true)
+    }
+
+    fn input_allowed(&self) -> Option<bool> {
+        Some(session::session() == session::Session::X11)
     }
 
     fn is_ours(&self, front: &Front) -> bool {

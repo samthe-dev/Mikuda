@@ -79,12 +79,12 @@ pub fn signed_in(home: &Path) -> bool {
     home.join("auth.json").is_file()
 }
 
-/// What the user types once, in cmd, to sign in.
-pub fn sign_in_words(home: &Path) -> String {
+/// What the user types once, in their own shell, to sign in.
+pub fn sign_in_words(system: &dyn System, home: &Path) -> String {
     format!(
-        "Codex needs its own sign-in for Mikuda, so it sees only Mikuda's tools. In cmd, run \
-         once:\n    set CODEX_HOME={}\n    codex login",
-        home.display()
+        "Codex needs its own sign-in for Mikuda, so it sees only Mikuda's tools. Run \
+         once:\n    {}\n    codex login",
+        system.set_variable("CODEX_HOME", &home.display().to_string())
     )
 }
 
@@ -345,7 +345,7 @@ impl Codex {
         self.warm = None;
         let home = home(&*self.system)?;
         if !signed_in(&home) {
-            return Err(sign_in_words(&home));
+            return Err(sign_in_words(&*self.system, &home));
         }
         let folder = home.parent().map(Path::to_path_buf).unwrap_or(home.clone());
         let mut inside = None;
@@ -578,7 +578,7 @@ pub fn job(
 ) -> Result<String, String> {
     let home = home(system)?;
     if !signed_in(&home) {
-        return Err(sign_in_words(&home));
+        return Err(sign_in_words(system, &home));
     }
     let folder = home.parent().map(Path::to_path_buf).unwrap_or(home.clone());
     let us = std::env::current_exe().map_err(|_| "I could not find myself.")?;

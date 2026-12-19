@@ -7,7 +7,6 @@ mod screen;
 mod sound;
 mod stage;
 mod talk_key;
-mod together;
 mod watch;
 
 use std::{
@@ -149,7 +148,7 @@ impl System for Mac {
     }
 
     fn keep_with_us(&self, child: &Child) {
-        together::keep(child);
+        super::together::keep(child);
     }
 
     fn microphone(&self, out: SyncSender<Caught>) -> Option<Box<dyn Send>> {

@@ -151,7 +151,7 @@ const TESTS: [(&str, Test); 14] = [
                 path.display()
             ))
         } else {
-            Err(codex::sign_in_words(&home))
+            Err(codex::sign_in_words(system, &home))
         }
     }),
     ("Gemini API key", |system| {
