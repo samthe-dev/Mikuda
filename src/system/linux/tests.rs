@@ -185,9 +185,9 @@ fn linux_desktop_sees_and_opens() {
     thread::sleep(Duration::from_millis(300));
     while let Ok(Some(_)) = conn.poll_for_event() {}
     assert!(system.window(WindowAction::Close, &ours.id));
-    for round in 0..100 {
-        if round == 50 {
-            // Ask again, in case the first ask raced the window manager.
+    for round in 0..200 {
+        if round > 0 && round % 25 == 0 {
+            // Ask again, in case an ask raced the window manager.
             assert!(system.window(WindowAction::Close, &ours.id));
         }
         let mut gone = false;
@@ -641,4 +641,105 @@ fn linux_desktop_things_and_names() {
 
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[test]
+#[ignore = "needs an X11 desktop and the downloaded voice archives"]
+fn linux_desktop_voice_files_and_talk_key() {
+    use crate::input::{Input, Key};
+    assert_eq!(session::session(), session::Session::X11);
+    let system = Linux;
+    let probe = format!("{}/../probe/voice", env!("CARGO_MANIFEST_DIR"));
+    let into = std::env::temp_dir().join("mikuda-voice-test");
+    let _ = std::fs::remove_dir_all(&into);
+    std::fs::create_dir_all(&into).unwrap();
+
+    // The real Whisper archive unpacks, and its program runs.
+    system
+        .unpack(
+            &std::path::Path::new(&probe).join("whisper.tar.gz"),
+            &[
+                "whisper-bin-ubuntu-x64/whisper-server".to_string(),
+                "whisper-bin-ubuntu-x64/libwhisper.so.1".to_string(),
+            ],
+            &into,
+        )
+        .unwrap();
+    let server = into.join("whisper-bin-ubuntu-x64/whisper-server");
+    assert!(server.is_file());
+    let ran = std::process::Command::new(&server)
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&ran.stdout).contains("whisper")
+            || String::from_utf8_lossy(&ran.stderr).contains("whisper"),
+        "whisper-server runs"
+    );
+
+    // The sherpa library loads in the voice process: with dummy model
+    // files it must fail on the model, not on the library.
+    system
+        .unpack(
+            &std::path::Path::new(&probe).join("sherpa.tar.bz2"),
+            &[
+                "sherpa-onnx-v2.0.4-linux-x64-shared-lib/lib/libonnxruntime.so".to_string(),
+                "sherpa-onnx-v2.0.4-linux-x64-shared-lib/lib/libsherpa-onnx-c-api.so".to_string(),
+            ],
+            &into,
+        )
+        .unwrap();
+    let voice = into.join("voice");
+    std::fs::create_dir_all(&voice).unwrap();
+    for file in ["libonnxruntime.so", "libsherpa-onnx-c-api.so"] {
+        std::fs::copy(
+            into.join("sherpa-onnx-v2.0.4-linux-x64-shared-lib/lib")
+                .join(file),
+            voice.join(file),
+        )
+        .unwrap();
+    }
+    for file in [
+        "model.onnx",
+        "voices.bin",
+        "tokens.txt",
+        "lexicon-us-en.txt",
+    ] {
+        std::fs::write(voice.join(file), b"not a model").unwrap();
+    }
+    let mikuda = format!("{}/target/debug/mikuda", env!("CARGO_MANIFEST_DIR"));
+    let out = std::process::Command::new(mikuda)
+        .arg("voice-process")
+        .arg(&voice)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !said.contains("Cannot load"),
+        "the sherpa library itself loaded: {said}"
+    );
+
+    // The talk key is grabbed, and holding it is heard.
+    let (send, heard) = std::sync::mpsc::channel();
+    let key = crate::voice::settings::TalkKey::read("ctrl+space").unwrap();
+    system.talk_key(key, send).unwrap();
+    system.send(Input::KeyDown(Key::Ctrl)).unwrap();
+    system.send(Input::KeyDown(Key::Char(' '))).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    system.send(Input::KeyUp(Key::Char(' '))).unwrap();
+    system.send(Input::KeyUp(Key::Ctrl)).unwrap();
+    let mut states = Vec::new();
+    while let Ok(state) = heard.recv_timeout(Duration::from_secs(2)) {
+        states.push(state);
+        if states.len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(states, vec![true, false], "down then up");
+    let _ = std::fs::remove_dir_all(&into);
 }

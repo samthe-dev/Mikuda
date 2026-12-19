@@ -44,11 +44,11 @@ use split::{Splitter, Step, has_speech, loudness, spoken};
 use whisper::{Job, Text};
 use who::{Apart, Check, Print, Verdict, VoiceId};
 
-/// The one that is downloaded, from the archive for Windows.
-const WHISPER: &str = "whisper-server.exe";
+/// The one that is downloaded, from the archive for this system.
+const WHISPER: &str = crate::system::voice_pack::WHISPER;
 
 /// The files of the voice.
-pub const LIBRARY: &str = "sherpa-onnx-c-api.dll";
+pub const LIBRARY: &str = crate::system::voice_pack::LIBRARY;
 pub const MODEL: &str = "model.onnx";
 pub const VOICES: &str = "voices.bin";
 pub const TOKENS: &str = "tokens.txt";

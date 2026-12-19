@@ -8,11 +8,13 @@
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     io::{BufRead, Write},
-    os::windows::ffi::OsStrExt,
     path::Path,
     ptr::null,
 };
 
+#[cfg(windows)]
+use std::os::windows::ffi::OsStrExt;
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::HMODULE,
     System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW},
@@ -113,9 +115,15 @@ type Generate = unsafe extern "C" fn(*const c_void, *const c_char, i32, f32) -> 
 type Free = unsafe extern "C" fn(*const Audio);
 
 /// The sherpa-onnx library, which stays loaded until the process ends.
-pub struct Library(HMODULE);
+pub struct Library {
+    #[cfg(windows)]
+    handle: HMODULE,
+    #[cfg(target_os = "linux")]
+    handle: libloading::Library,
+}
 
 impl Library {
+    #[cfg(windows)]
     pub fn load(folder: &Path) -> Result<Self, String> {
         let path: Vec<u16> = folder
             .join(LIBRARY)
@@ -135,13 +143,44 @@ impl Library {
         if library.is_null() {
             return Err(format!("Cannot load {LIBRARY}."));
         }
-        Ok(Self(library))
+        Ok(Self { handle: library })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn load(folder: &Path) -> Result<Self, String> {
+        // Its own onnxruntime sits beside it, and the library asks for it
+        // by name; loading that one first, by its whole path, is what
+        // makes the second load find it already here.
+        let runtime = folder.join("libonnxruntime.so");
+        if runtime.is_file() {
+            // SAFETY: a library from the checked voice files, kept loaded.
+            let _ = unsafe { libloading::Library::new(&runtime) }.map(std::mem::forget);
+        }
+        // SAFETY: a library from the checked voice files, kept loaded
+        // until the process ends.
+        let library = unsafe { libloading::Library::new(folder.join(LIBRARY)) }
+            .map_err(|_| format!("Cannot load {LIBRARY}."))?;
+        Ok(Self { handle: library })
     }
 
     pub fn find(&self, name: &CStr) -> Result<unsafe extern "system" fn() -> isize, String> {
-        // SAFETY: the library was loaded above and is never unloaded.
-        unsafe { GetProcAddress(self.0, name.as_ptr().cast()) }
-            .ok_or_else(|| format!("{LIBRARY} is not version 2.0.4."))
+        #[cfg(windows)]
+        {
+            // SAFETY: the library was loaded above and is never unloaded.
+            unsafe { GetProcAddress(self.handle, name.as_ptr().cast()) }
+                .ok_or_else(|| format!("{LIBRARY} is not version 2.0.4."))
+        }
+        #[cfg(target_os = "linux")]
+        {
+            // SAFETY: the library was loaded above and is never unloaded;
+            // the name is only read.
+            unsafe {
+                self.handle
+                    .get::<unsafe extern "system" fn() -> isize>(name.to_bytes())
+            }
+            .map(|found| *found)
+            .map_err(|_| format!("{LIBRARY} is not version 2.0.4."))
+        }
     }
 }
 

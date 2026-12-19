@@ -321,3 +321,17 @@ pub fn keysym_at(
     };
     levels.get(level).copied().filter(|keysym| *keysym != 0)
 }
+
+/// The keycode that carries a keysym, for grabbing a key by name.
+pub fn keycode_of(conn: &RustConnection, keysym: u32) -> Option<u8> {
+    let setup = conn.setup();
+    let first = setup.min_keycode;
+    let count = setup.max_keycode - first + 1;
+    let reply = conn.get_keyboard_mapping(first, count).ok()?.reply().ok()?;
+    let per = usize::from(reply.keysyms_per_keycode).max(1);
+    reply
+        .keysyms
+        .chunks(per)
+        .position(|levels| levels.first() == Some(&keysym))
+        .map(|at| first + at as u8)
+}

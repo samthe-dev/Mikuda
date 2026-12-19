@@ -5,7 +5,8 @@
 //! computer, it says so plainly and the abilities stay off.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
@@ -22,10 +23,13 @@ mod open;
 mod open_windows;
 mod screen;
 mod session;
+mod sound;
 mod stage;
+mod talk_key;
 #[cfg(test)]
 mod tests;
 mod things;
+mod unpack;
 mod watch;
 
 pub struct Linux;
@@ -137,6 +141,58 @@ impl System for Linux {
 
     fn copy(&self, text: &str) -> Result<(), String> {
         clipboard::copy(text)
+    }
+
+    fn microphone(&self, out: mpsc::SyncSender<super::Caught>) -> Option<Box<dyn Send>> {
+        Some(sound::microphone(out))
+    }
+
+    fn speaker(&self) -> Option<Arc<dyn super::Speaker>> {
+        sound::speaker()
+    }
+
+    fn talk_key(
+        &self,
+        key: crate::voice::settings::TalkKey,
+        out: mpsc::Sender<bool>,
+    ) -> Result<(), String> {
+        talk_key::watch(key, out)
+    }
+
+    fn speaks(&self) -> bool {
+        true
+    }
+
+    fn voice_process(&self, folder: &Path) -> Result<(), String> {
+        super::voice_process::serve(folder)
+    }
+
+    fn knows_voices(&self) -> bool {
+        true
+    }
+
+    fn who_process(&self, folder: &Path) -> Result<(), String> {
+        super::who_process::serve(folder)
+    }
+
+    fn big_folder(&self) -> Option<PathBuf> {
+        self.data_folder()
+    }
+
+    fn unpack(&self, archive: &Path, names: &[String], into: &Path) -> Result<(), String> {
+        unpack::unpack(archive, names, into)
+    }
+
+    fn data_folder(&self) -> Option<PathBuf> {
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| Some(std::env::home_dir()?.join(".local/share")))?;
+        Some(base.join("mikuda"))
+    }
+
+    fn sound_devices(&self) -> (bool, bool) {
+        sound::devices()
     }
 
     fn apps(&self) -> Vec<(String, Launch)> {

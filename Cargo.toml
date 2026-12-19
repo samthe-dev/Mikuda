@@ -77,6 +77,11 @@ x11rb = { version = "0.14.0", features = ["randr", "xtest", "xinput", "xfixes", 
 # runtime. MIT or Apache.
 zbus = { version = "5", features = ["blocking-api"] }
 serde = "1"
+# Microphone and speakers through ALSA, which PipeWire answers on Mint.
+# Apache.
+cpal = "0.16"
+# Loading the sherpa-onnx library. ISC.
+libloading = "0.8"
 
 [dev-dependencies]
 tempfile = "3.27.0"

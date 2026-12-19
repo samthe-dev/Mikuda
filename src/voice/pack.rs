@@ -13,7 +13,7 @@ use std::{
     },
 };
 
-use super::{LIBRARY, LIST, MODEL, TOKENS, VOICES, models, who::WHO_MODEL};
+use super::{LIST, MODEL, TOKENS, VOICES, models, who::WHO_MODEL};
 use crate::system::System;
 
 /// Its name among the downloads.
@@ -38,38 +38,20 @@ struct Part {
 
 const PARTS: [Part; 4] = [
     Part {
-        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
-        size: 9_168_428,
-        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+        url: crate::system::voice_pack::WHISPER_ARCHIVE.url,
+        size: crate::system::voice_pack::WHISPER_ARCHIVE.size,
+        sha256: crate::system::voice_pack::WHISPER_ARCHIVE.sha256,
         place: Place::Whisper,
-        inside: Some("Release"),
-        files: &[
-            "ggml.dll",
-            "ggml-base.dll",
-            "ggml-cpu-alderlake.dll",
-            "ggml-cpu-cannonlake.dll",
-            "ggml-cpu-cascadelake.dll",
-            "ggml-cpu-haswell.dll",
-            "ggml-cpu-icelake.dll",
-            "ggml-cpu-sandybridge.dll",
-            "ggml-cpu-skylakex.dll",
-            "ggml-cpu-sse42.dll",
-            "ggml-cpu-x64.dll",
-            "whisper.dll",
-            "whisper-server.exe",
-        ],
+        inside: Some(crate::system::voice_pack::WHISPER_ARCHIVE.inside),
+        files: crate::system::voice_pack::WHISPER_ARCHIVE.files,
     },
     Part {
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release.tar.bz2",
-        size: 28_718_737,
-        sha256: "5a1ad01f99cc4ccb4dfd2078d55bd96a3b22b369e9c55d293202f5851919a84a",
+        url: crate::system::voice_pack::SHERPA_ARCHIVE.url,
+        size: crate::system::voice_pack::SHERPA_ARCHIVE.size,
+        sha256: crate::system::voice_pack::SHERPA_ARCHIVE.sha256,
         place: Place::Voice,
-        inside: Some("sherpa-onnx-v2.0.4-win-x64-shared-MD-Release/lib"),
-        files: &[
-            "onnxruntime.dll",
-            "onnxruntime_providers_shared.dll",
-            LIBRARY,
-        ],
+        inside: Some(crate::system::voice_pack::SHERPA_ARCHIVE.inside),
+        files: crate::system::voice_pack::SHERPA_ARCHIVE.files,
     },
     Part {
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
@@ -239,7 +221,10 @@ mod tests {
     fn everything_missing_is_fetched_once_and_then_voice_is_whole() {
         let (desk, dir) = desk();
         let total = size(&desk);
-        assert_eq!(total, 564_019_017);
+        assert_eq!(
+            total,
+            PARTS.iter().map(|part| part.size).sum::<u64>() + english(&desk).unwrap().size
+        );
         assert!(super::super::missing(&desk).is_some());
         let seen = Mutex::new(0);
         let tell = |got| *seen.lock().unwrap() = got;
@@ -266,7 +251,12 @@ mod tests {
         // Stopped while unpacking: nothing is put in place.
         stop.store(true, Ordering::Relaxed);
         assert!(install(&desk, &stop, &|_| {}, &pretend_grab).is_err());
-        assert!(!dir.path().join("whisper").join("whisper.dll").exists());
+        assert!(
+            !dir.path()
+                .join("whisper")
+                .join(crate::system::voice_pack::WHISPER)
+                .exists()
+        );
     }
 
     #[test]

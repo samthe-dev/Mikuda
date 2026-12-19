@@ -19,9 +19,7 @@ mod stage;
 mod talk_key;
 mod things;
 mod unpack;
-mod voice_process;
 mod watch;
-mod who_process;
 
 use std::{
     env,
@@ -194,7 +192,7 @@ impl System for Windows {
     }
 
     fn voice_process(&self, folder: &Path) -> Result<(), String> {
-        voice_process::serve(folder)
+        super::voice_process::serve(folder)
     }
 
     fn speaks(&self) -> bool {
@@ -206,7 +204,7 @@ impl System for Windows {
     }
 
     fn who_process(&self, folder: &Path) -> Result<(), String> {
-        who_process::serve(folder)
+        super::who_process::serve(folder)
     }
 
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
