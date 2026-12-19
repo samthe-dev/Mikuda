@@ -17,18 +17,14 @@ use crate::{
 };
 
 mod clipboard;
+mod input;
 mod open;
 mod open_windows;
 mod screen;
 mod session;
 #[cfg(test)]
 mod tests;
-
-/// Why a screen piece cannot work yet: not built, the wrong kind of
-/// session, or no desktop at all. The doctor shows these words as they are.
-fn trouble() -> String {
-    session::session().trouble().into()
-}
+mod watch;
 
 pub struct Linux;
 
@@ -81,20 +77,24 @@ impl System for Linux {
         screen::pointer()
     }
 
-    fn send(&self, _: Input) -> Result<(), String> {
-        Err(trouble())
+    fn send(&self, input: Input) -> Result<(), String> {
+        input::send(input)
     }
 
-    fn watch(&self, _: Inbox) -> Result<(), String> {
-        Err(trouble())
+    fn watch(&self, inbox: Inbox) -> Result<(), String> {
+        watch::start(inbox)
     }
 
     fn watching(&self) -> bool {
-        false
+        watch::alive()
     }
 
     fn hands_down(&self) -> bool {
-        false
+        input::anything_down()
+    }
+
+    fn watch_tab(&self, when: Option<(Duration, Duration)>) -> bool {
+        watch::watch_tab(when)
     }
 
     fn name_at(&self, _: i32, _: i32) -> Option<String> {

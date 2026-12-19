@@ -182,7 +182,11 @@ fn linux_desktop_sees_and_opens() {
 
     // Closing asks the app; ours answers by going away, as a real app does.
     assert!(system.window(WindowAction::Close, &ours.id));
-    for _ in 0..50 {
+    for round in 0..100 {
+        if round == 50 {
+            // Ask again, in case the first ask raced the window manager.
+            assert!(system.window(WindowAction::Close, &ours.id));
+        }
         if let Ok(Some(Event::ClientMessage(message))) = conn.poll_for_event() {
             let delete = screen::atom(&conn, "WM_DELETE_WINDOW").unwrap();
             if message.data.as_data32()[0] == delete {
@@ -200,4 +204,222 @@ fn linux_desktop_sees_and_opens() {
             .iter()
             .all(|open| open.title != "Mikuda Linux Probe")
     );
+}
+
+#[test]
+#[ignore = "needs an X11 desktop with a window manager"]
+fn linux_desktop_hands_and_watch() {
+    use crate::{
+        guard::{Event as GuardEvent, Hand, Inbox, Whose},
+        input::{Button, Input, Key},
+    };
+    assert_eq!(session::session(), session::Session::X11);
+    let system = Linux;
+    let inbox = Inbox::default();
+    system.watch(inbox.clone()).unwrap();
+    assert!(system.watching());
+
+    // A window that hears keys and clicks, brought to the front.
+    let (conn, screen_num) = session::connect().unwrap();
+    let root = screen::root(&conn, screen_num);
+    let window = conn.generate_id().unwrap();
+    conn.create_window(
+        COPY_DEPTH_FROM_PARENT,
+        window,
+        root,
+        100,
+        100,
+        300,
+        200,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        COPY_FROM_PARENT,
+        &CreateWindowAux::new().event_mask(
+            EventMask::KEY_PRESS
+                | EventMask::BUTTON_PRESS
+                | EventMask::POINTER_MOTION
+                | EventMask::EXPOSURE,
+        ),
+    )
+    .unwrap();
+    conn.change_property8(
+        PropMode::REPLACE,
+        window,
+        AtomEnum::WM_NAME,
+        AtomEnum::STRING,
+        b"Mikuda Hands Probe",
+    )
+    .unwrap();
+    conn.map_window(window).unwrap();
+    conn.flush().unwrap();
+    thread::sleep(Duration::from_millis(600));
+    assert!(system.window(WindowAction::Show, &window.to_string()));
+    thread::sleep(Duration::from_millis(400));
+    let placed = screen::area(&conn, screen_num, window).unwrap();
+    let (cx, cy) = (placed.x + placed.width / 2, placed.y + placed.height / 2);
+
+    // Mikuda's own hands: move, click, type a letter and a Bangla one.
+    inbox.take();
+    system.send(Input::MoveTo(cx, cy)).unwrap();
+    system.send(Input::ButtonDown(Button::Left)).unwrap();
+    system.send(Input::ButtonUp(Button::Left)).unwrap();
+    system.send(Input::Text('a')).unwrap();
+    system.send(Input::Text('ব')).unwrap();
+    system.send(Input::Scroll(-2)).unwrap();
+    thread::sleep(Duration::from_millis(500));
+
+    let mut heard = Vec::new();
+    while let Ok(Some(event)) = conn.poll_for_event() {
+        heard.push(event);
+    }
+    assert!(
+        heard
+            .iter()
+            .any(|event| matches!(event, Event::ButtonPress(b) if b.detail == 1)),
+        "the click reached the window: {heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|event| matches!(event, Event::ButtonPress(b) if b.detail == 5)),
+        "the scroll reached the window"
+    );
+    let keys = heard
+        .iter()
+        .filter(|event| matches!(event, Event::KeyPress(_)))
+        .count();
+    assert_eq!(keys, 2, "both letters reached the window: {heard:?}");
+
+    // None of Mikuda's own input was reported as a hand.
+    let reported = inbox.take();
+    assert!(
+        reported.is_empty(),
+        "our own input is not a hand: {reported:?}"
+    );
+    assert!(system.watching());
+
+    // Another program's synthetic input is a program, not the user.
+    let (other, other_screen) = session::connect().unwrap();
+    use x11rb::protocol::xtest::ConnectionExt as _;
+    other
+        .xtest_fake_input(
+            x11rb::protocol::xproto::KEY_PRESS_EVENT,
+            38, // 'a' on the usual layout
+            x11rb::CURRENT_TIME,
+            screen::root(&other, other_screen),
+            0,
+            0,
+            0,
+        )
+        .unwrap();
+    other
+        .xtest_fake_input(
+            x11rb::protocol::xproto::KEY_RELEASE_EVENT,
+            38,
+            x11rb::CURRENT_TIME,
+            screen::root(&other, other_screen),
+            0,
+            0,
+            0,
+        )
+        .unwrap();
+    other.flush().unwrap();
+    thread::sleep(Duration::from_millis(400));
+    let reported = inbox.take();
+    assert!(
+        reported.iter().any(|event| matches!(
+            event,
+            GuardEvent::Hand {
+                from: Whose::Program,
+                what: Hand::Key,
+                ..
+            }
+        )),
+        "another program's key is a program's: {reported:?}"
+    );
+
+    // Tab while a question waits: grabbed, so the window never gets it,
+    // and a program's Tab does not count as the user's answer.
+    let now = system.now();
+    assert!(system.watch_tab(Some((now, now + Duration::from_secs(5)))));
+    heard.clear();
+    while let Ok(Some(_)) = conn.poll_for_event() {}
+    other
+        .xtest_fake_input(
+            x11rb::protocol::xproto::KEY_PRESS_EVENT,
+            23, // Tab on the usual layout
+            x11rb::CURRENT_TIME,
+            screen::root(&other, other_screen),
+            0,
+            0,
+            0,
+        )
+        .unwrap();
+    other.flush().unwrap();
+    thread::sleep(Duration::from_millis(200));
+    other
+        .xtest_fake_input(
+            x11rb::protocol::xproto::KEY_RELEASE_EVENT,
+            23,
+            x11rb::CURRENT_TIME,
+            screen::root(&other, other_screen),
+            0,
+            0,
+            0,
+        )
+        .unwrap();
+    other.flush().unwrap();
+    thread::sleep(Duration::from_millis(400));
+    let mut tab_reached = false;
+    while let Ok(Some(event)) = conn.poll_for_event() {
+        if matches!(event, Event::KeyPress(k) if k.detail == 23) {
+            tab_reached = true;
+        }
+    }
+    assert!(!tab_reached, "the grabbed Tab never reached the window");
+    let reported = inbox.take();
+    assert!(
+        !reported.iter().any(|event| matches!(
+            event,
+            GuardEvent::Hand {
+                what: Hand::Tab,
+                ..
+            }
+        )),
+        "a program's Tab is no answer: {reported:?}"
+    );
+    assert!(system.watch_tab(None));
+
+    // Hands down is asked without naming anything.
+    system.send(Input::KeyDown(Key::Shift)).unwrap();
+    thread::sleep(Duration::from_millis(150));
+    assert!(system.hands_down());
+    system.send(Input::KeyUp(Key::Shift)).unwrap();
+    thread::sleep(Duration::from_millis(150));
+    assert!(!system.hands_down());
+
+    // Typing into a real app: Bangla and an emoji land as text.
+    let _ = std::fs::remove_file("/tmp/mikuda-typed.txt");
+    let app = format!("{}/../probe/type_app.py", env!("CARGO_MANIFEST_DIR"));
+    let mut child = std::process::Command::new("python3")
+        .arg(&app)
+        .spawn()
+        .expect("the GTK typing app starts");
+    thread::sleep(Duration::from_millis(1500));
+    let windows = system.windows();
+    let typing = windows
+        .iter()
+        .find(|open| open.title == "Mikuda Type Probe")
+        .expect("the typing app is listed");
+    assert!(system.window(WindowAction::Show, &typing.id));
+    thread::sleep(Duration::from_millis(600));
+    for letter in "বাংলা a😀".chars() {
+        system.send(Input::Text(letter)).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    thread::sleep(Duration::from_millis(600));
+    let typed = std::fs::read_to_string("/tmp/mikuda-typed.txt").unwrap_or_default();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(typed, "বাংলা a😀");
 }
