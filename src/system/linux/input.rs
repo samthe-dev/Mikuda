@@ -302,3 +302,22 @@ pub fn anything_down() -> bool {
         });
     keys || buttons
 }
+
+/// The keysym a key press means, with Shift and Caps Lock as they were.
+/// Used by the text box to read what the user typed.
+pub fn keysym_at(
+    conn: &RustConnection,
+    keycode: u8,
+    state: x11rb::protocol::xproto::KeyButMask,
+) -> Option<u32> {
+    use x11rb::protocol::xproto::KeyButMask;
+    let reply = conn.get_keyboard_mapping(keycode, 1).ok()?.reply().ok()?;
+    let levels = &reply.keysyms;
+    let shifted = state.contains(KeyButMask::SHIFT) != state.contains(KeyButMask::LOCK);
+    let level = if shifted && levels.len() > 1 && levels[1] != 0 {
+        1
+    } else {
+        0
+    };
+    levels.get(level).copied().filter(|keysym| *keysym != 0)
+}

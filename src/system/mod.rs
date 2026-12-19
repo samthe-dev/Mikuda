@@ -158,7 +158,7 @@ pub enum Piece {
 }
 
 /// What the user did in the text box.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     Text(String),
@@ -173,7 +173,7 @@ pub enum Typed {
 }
 
 /// The main mouse button going down on Mikuda, or up anywhere.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Touch {
     pub down: bool,

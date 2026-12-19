@@ -22,6 +22,7 @@ mod open;
 mod open_windows;
 mod screen;
 mod session;
+mod stage;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -111,6 +112,14 @@ impl System for Linux {
 
     fn open(&self, launch: &Launch) -> Result<(), String> {
         open::open(launch)
+    }
+
+    fn stage(&self, hidden: bool) -> Result<Box<dyn super::Stage>, String> {
+        stage::make(hidden)
+    }
+
+    fn touches(&self) -> Vec<super::Touch> {
+        watch::touches()
     }
 
     fn free_area(&self, monitor: &Monitor) -> crate::screen::Rect {

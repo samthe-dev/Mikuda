@@ -219,12 +219,15 @@ pub fn capture(monitor: &Monitor) -> Result<Picture, String> {
         .map_err(|_| "The screen could not be captured.".to_string())?;
     let pixels = to_bgra(&conn, screen, reply.depth, width, height, &reply.data)
         .ok_or("The screen came back in a shape Mikuda cannot read.")?;
-    let picture = Picture {
+    let mut picture = Picture {
         width,
         height,
         pixels,
         covered: Vec::new(),
     };
+    // X11 cannot leave Mikuda's windows out of the picture, so they are
+    // painted over here, as on Windows.
+    crate::system::covers::cover(monitor, &mut picture);
     if picture.is_black() {
         return Err("The screen came out black. It may be protected or locked.".into());
     }

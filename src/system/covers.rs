@@ -7,7 +7,7 @@
 //!
 //! Plain pixels only, so the tests run on every system.
 
-#![cfg_attr(not(windows), allow(dead_code))]
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::sync::{Mutex, MutexGuard};
 

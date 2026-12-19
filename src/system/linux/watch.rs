@@ -31,7 +31,7 @@ use x11rb::{
 use super::{screen, session};
 use crate::{
     guard::{Event as GuardEvent, Hand, Inbox, Whose},
-    system::System,
+    system::{System, Touch},
 };
 
 /// We sent something and saw none of it for this long: the watcher is gone.
@@ -319,6 +319,9 @@ fn run(inbox_ready: Sender<bool>, asks: Receiver<Asked>) {
             }
             Event::XinputRawKeyPress(raw) => {
                 let from = whose(&synthetic, raw.sourceid);
+                if from != Whose::User {
+                    note_synthetic(raw.detail);
+                }
                 if from == Whose::Mikuda {
                     continue;
                 }
@@ -359,10 +362,23 @@ fn run(inbox_ready: Sender<bool>, asks: Receiver<Asked>) {
                     tell(from, Hand::Scroll);
                 } else {
                     let (on_mikuda, at) = press_place(&conn, screen);
+                    if raw.detail == 1 && on_mikuda {
+                        touch(true, at.0, at.1, from);
+                    }
                     tell(from, Hand::Press { on_mikuda, at });
                 }
             }
-            Event::XinputRawButtonRelease(_) => {}
+            Event::XinputRawButtonRelease(raw) => {
+                if raw.detail == 1 {
+                    let from = if synthetic.contains(&raw.sourceid) {
+                        Whose::Program
+                    } else {
+                        Whose::User
+                    };
+                    let (_, at) = press_place(&conn, screen);
+                    touch(false, at.0, at.1, from);
+                }
+            }
             Event::XinputRawMotion(raw) => {
                 let from = whose(&synthetic, raw.sourceid);
                 if from == Whose::Mikuda {
@@ -443,4 +459,34 @@ pub fn start(inbox: Inbox) -> Result<(), String> {
         Ok(true) => Ok(()),
         _ => Err(failed()),
     }
+}
+
+/// Clicks on Mikuda, for its own windows. Taken from the watcher, which
+/// knows whose hand it was, and not from window messages.
+static TOUCHES: Mutex<Vec<Touch>> = Mutex::new(Vec::new());
+
+pub fn touches() -> Vec<Touch> {
+    std::mem::take(&mut *TOUCHES.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+fn touch(down: bool, x: i32, y: i32, from: Whose) {
+    let mut list = TOUCHES.lock().unwrap_or_else(|e| e.into_inner());
+    if list.len() < 64 {
+        list.push(Touch { down, x, y, from });
+    }
+}
+
+/// The last synthetic key press, so the text box can tell a program's
+/// Enter from the user's.
+static LAST_SYNTHETIC: Mutex<Option<(u32, Instant)>> = Mutex::new(None);
+
+pub fn was_synthetic(keycode: u32) -> bool {
+    LAST_SYNTHETIC
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|(code, at)| code == keycode && at.elapsed() < Duration::from_millis(1500))
+}
+
+fn note_synthetic(keycode: u32) {
+    *LAST_SYNTHETIC.lock().unwrap_or_else(|e| e.into_inner()) = Some((keycode, Instant::now()));
 }

@@ -423,3 +423,156 @@ fn linux_desktop_hands_and_watch() {
     let _ = child.wait();
     assert_eq!(typed, "বাংলা a😀");
 }
+
+#[test]
+#[ignore = "needs an X11 desktop with a window manager"]
+fn linux_desktop_stage_and_keyboard() {
+    use crate::{
+        guard::Inbox,
+        input::{Input, Key},
+        screen::Picture,
+        system::{Piece, Typed},
+    };
+    assert_eq!(session::session(), session::Session::X11);
+    let system = Linux;
+    let inbox = Inbox::default();
+    system.watch(inbox).unwrap();
+
+    // A window underneath, to see where clicks land.
+    let (conn, screen_num) = session::connect().unwrap();
+    let root = screen::root(&conn, screen_num);
+    let under = conn.generate_id().unwrap();
+    conn.create_window(
+        COPY_DEPTH_FROM_PARENT,
+        under,
+        root,
+        100,
+        100,
+        400,
+        300,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        COPY_FROM_PARENT,
+        &CreateWindowAux::new()
+            .background_pixel(0x00ff00)
+            .event_mask(EventMask::BUTTON_PRESS | EventMask::EXPOSURE),
+    )
+    .unwrap();
+    conn.map_window(under).unwrap();
+    conn.flush().unwrap();
+    thread::sleep(Duration::from_millis(500));
+    let placed = screen::area(&conn, screen_num, under).unwrap();
+    let (cx, cy) = (placed.x + 100, placed.y + 80);
+
+    let mut stage = system.stage(true).unwrap();
+    let red = Picture {
+        width: 120,
+        height: 80,
+        pixels: [255, 0, 0, 255].repeat(120 * 80),
+        covered: Vec::new(),
+    };
+
+    // The character shows, and Mikuda's own picture paints over it.
+    assert!(stage.show(Piece::Character, (cx - 60, cy - 40), &red));
+    thread::sleep(Duration::from_millis(300));
+    let monitors = system.monitors().unwrap();
+    let picture = system.capture(&monitors[0]).unwrap();
+    let (px, py) = (cx - monitors[0].area.x, cy - monitors[0].area.y);
+    assert!(
+        picture.is_covered(px, py),
+        "Mikuda does not see its own character"
+    );
+
+    // A click on the character is a touch, from a program here.
+    system.touches();
+    let (other, other_screen) = session::connect().unwrap();
+    use x11rb::protocol::xtest::ConnectionExt as _;
+    let click = |other: &x11rb::rust_connection::RustConnection| {
+        other
+            .xtest_fake_input(
+                x11rb::protocol::xproto::MOTION_NOTIFY_EVENT,
+                0,
+                x11rb::CURRENT_TIME,
+                screen::root(other, other_screen),
+                cx as i16,
+                cy as i16,
+                0,
+            )
+            .unwrap();
+        other
+            .xtest_fake_input(
+                x11rb::protocol::xproto::BUTTON_PRESS_EVENT,
+                1,
+                x11rb::CURRENT_TIME,
+                screen::root(other, other_screen),
+                0,
+                0,
+                0,
+            )
+            .unwrap();
+        other
+            .xtest_fake_input(
+                x11rb::protocol::xproto::BUTTON_RELEASE_EVENT,
+                1,
+                x11rb::CURRENT_TIME,
+                screen::root(other, other_screen),
+                0,
+                0,
+                0,
+            )
+            .unwrap();
+        other.flush().unwrap();
+    };
+    click(&other);
+    thread::sleep(Duration::from_millis(400));
+    let touches = system.touches();
+    assert!(
+        touches.iter().any(|touch| touch.down),
+        "the click on Mikuda was a touch: {touches:?}"
+    );
+    // And it did not fall through to the window underneath.
+    let mut under_clicks = 0;
+    while let Ok(Some(event)) = conn.poll_for_event() {
+        if matches!(event, Event::ButtonPress(_)) {
+            under_clicks += 1;
+        }
+    }
+    assert_eq!(under_clicks, 0, "the character keeps its clicks");
+
+    // The drawing lets clicks through to underneath.
+    stage.hide(Piece::Character);
+    assert!(stage.show(Piece::Drawing, (cx - 60, cy - 40), &red));
+    thread::sleep(Duration::from_millis(200));
+    click(&other);
+    thread::sleep(Duration::from_millis(400));
+    let mut under_clicks = 0;
+    while let Ok(Some(event)) = conn.poll_for_event() {
+        if matches!(event, Event::ButtonPress(_)) {
+            under_clicks += 1;
+        }
+    }
+    assert_eq!(under_clicks, 1, "the drawing lets the click through");
+    stage.hide(Piece::Drawing);
+
+    // The text box takes the keyboard, and typed words arrive.
+    assert!(stage.show(Piece::Character, (cx - 60, cy - 40), &red));
+    assert!(stage.take_keyboard());
+    system.send(Input::Text('x')).unwrap();
+    system.send(Input::KeyDown(Key::Backspace)).unwrap();
+    system.send(Input::KeyUp(Key::Backspace)).unwrap();
+    system.send(Input::KeyDown(Key::Enter)).unwrap();
+    system.send(Input::KeyUp(Key::Enter)).unwrap();
+    thread::sleep(Duration::from_millis(400));
+    let typed = stage.pump();
+    assert!(
+        typed.contains(&Typed::Text("x".into())),
+        "the letter arrived: {typed:?}"
+    );
+    assert!(typed.contains(&Typed::Backspace), "{typed:?}");
+    assert!(
+        typed.contains(&Typed::Enter { real: false }),
+        "Mikuda's own Enter is not the user's: {typed:?}"
+    );
+    stage.give_keyboard_back();
+    stage.hide(Piece::Character);
+}
