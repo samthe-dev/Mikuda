@@ -806,3 +806,34 @@ fn linux_desktop_secrets_files_and_autostart() {
     }
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn browser_helper_is_told_to_browsers_that_are_here() {
+    let config = std::env::temp_dir().join("mikuda-browser-test");
+    let _ = std::fs::remove_dir_all(&config);
+    // Chromium is "here"; Chrome is not.
+    std::fs::create_dir_all(config.join("chromium")).unwrap();
+    let helper = config.join("chrome-helper.json");
+    std::fs::write(&helper, b"{\"name\":\"com.mikuda.background\"}").unwrap();
+    // SAFETY: this test runs alone in its own process for this variable.
+    unsafe { std::env::set_var("XDG_CONFIG_HOME", &config) };
+    let system = Linux;
+    system
+        .add_browser_helper("com.mikuda.background", &helper)
+        .unwrap();
+    let told = config.join("chromium/NativeMessagingHosts/com.mikuda.background.json");
+    assert_eq!(
+        std::fs::read_to_string(&told).unwrap(),
+        "{\"name\":\"com.mikuda.background\"}"
+    );
+    assert!(
+        !config.join("google-chrome").exists(),
+        "no folder made for a browser that is not here"
+    );
+    // Telling again is fine.
+    system
+        .add_browser_helper("com.mikuda.background", &helper)
+        .unwrap();
+    unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
+    let _ = std::fs::remove_dir_all(&config);
+}

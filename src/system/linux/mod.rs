@@ -17,6 +17,7 @@ use crate::{
     screen::{Monitor, Picture},
 };
 
+mod browser;
 mod clipboard;
 mod desktop;
 mod files;
@@ -278,6 +279,14 @@ impl System for Linux {
 
     fn input_allowed(&self) -> Option<bool> {
         Some(session::session() == session::Session::X11)
+    }
+
+    fn add_browser_helper(&self, name: &str, file: &Path) -> Result<(), String> {
+        browser::add_helper(name, file)
+    }
+
+    fn start_browser(&self) -> Result<(), String> {
+        browser::start()
     }
 
     fn is_ours(&self, front: &Front) -> bool {
