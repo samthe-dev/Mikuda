@@ -9,3 +9,4 @@
 task-times.csv
 timers.txt
 settings.toml
+*.deb

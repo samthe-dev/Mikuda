@@ -6,7 +6,7 @@
 
 **[Download for Windows](https://mikuda.ferdousmikdad.com/#download)** · [Docs](https://mikuda.ferdousmikdad.com/docs) · [Mikuda and Skydive compared](#mikuda-and-openai-skydive)
 
-> **This is a beta, for Windows 10 and 11.** Daily commands and work with Claude Code have been tried on a real computer. Many other parts are built but not tried enough: the [live tests](docs/describe/plans/live-tests.md) say which. **On a Mac** it is early: it can hear you and answer, but not use your screen yet. Linux can only build it.
+> **This is a beta, for Windows 10 and 11.** Daily commands and work with Claude Code have been tried on a real computer. Many other parts are built but not tried enough: the [live tests](docs/describe/plans/live-tests.md) say which. **On a Mac** it is early: it can hear you and answer, but not use your screen yet. On Linux (Mint, X11 session) every part is built — screen, hands, safety, character, voice, files, Chrome background — but none is switched on until the [Linux live tests](docs/describe/plans/linux-live-tests.md) pass on a real computer.
 
 ## What it looks like
 
@@ -75,7 +75,7 @@ The voice is a separate download of 564 MB: in the first setup, or in Settings >
 
 ## Build it yourself
 
-You need [Rust](https://rustup.rs). On Windows use the GNU toolchain. On a Mac, `sh installer/mac/build.sh` makes `Mikuda.dmg` and needs `cmake`. On Linux you also need `pkg-config` and the OpenSSL development files (`libssl-dev`).
+You need [Rust](https://rustup.rs). On Windows use the GNU toolchain. On a Mac, `sh installer/mac/build.sh` makes `Mikuda.dmg` and needs `cmake`. On Linux you also need `pkg-config`, the OpenSSL development files (`libssl-dev`) and the ALSA development files (`libasound2-dev`). `sh installer/linux/build-deb.sh` then makes a `.deb` for Linux Mint and Ubuntu.
 
 ```
 cargo build --release

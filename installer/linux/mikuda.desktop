@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mikuda
+Comment=Talk to your computer; it clicks and types for you
+Exec=/usr/bin/mikuda app
+Icon=mikuda
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=voice;assistant;computer use;
+StartupWMClass=mikuda
