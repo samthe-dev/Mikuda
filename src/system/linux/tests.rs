@@ -181,19 +181,28 @@ fn linux_desktop_sees_and_opens() {
     );
 
     // Closing asks the app; ours answers by going away, as a real app does.
+    assert!(system.window(WindowAction::Show, &ours.id));
+    thread::sleep(Duration::from_millis(300));
+    while let Ok(Some(_)) = conn.poll_for_event() {}
     assert!(system.window(WindowAction::Close, &ours.id));
     for round in 0..100 {
         if round == 50 {
             // Ask again, in case the first ask raced the window manager.
             assert!(system.window(WindowAction::Close, &ours.id));
         }
-        if let Ok(Some(Event::ClientMessage(message))) = conn.poll_for_event() {
-            let delete = screen::atom(&conn, "WM_DELETE_WINDOW").unwrap();
-            if message.data.as_data32()[0] == delete {
-                conn.destroy_window(window).unwrap();
-                conn.flush().unwrap();
-                break;
+        let mut gone = false;
+        while let Ok(Some(event)) = conn.poll_for_event() {
+            if let Event::ClientMessage(message) = event {
+                let delete = screen::atom(&conn, "WM_DELETE_WINDOW").unwrap();
+                if message.data.as_data32()[0] == delete {
+                    conn.destroy_window(window).unwrap();
+                    conn.flush().unwrap();
+                    gone = true;
+                }
             }
+        }
+        if gone {
+            break;
         }
         thread::sleep(Duration::from_millis(50));
     }
@@ -202,7 +211,9 @@ fn linux_desktop_sees_and_opens() {
         system
             .windows()
             .iter()
-            .all(|open| open.title != "Mikuda Linux Probe")
+            .all(|open| open.title != "Mikuda Linux Probe"),
+        "windows left: {:?}",
+        system.windows()
     );
 }
 
@@ -575,4 +586,59 @@ fn linux_desktop_stage_and_keyboard() {
     );
     stage.give_keyboard_back();
     stage.hide(Piece::Character);
+}
+
+#[test]
+#[ignore = "needs an X11 desktop, a window manager and the AT-SPI bus"]
+fn linux_desktop_things_and_names() {
+    assert_eq!(session::session(), session::Session::X11);
+    let system = Linux;
+    let app = format!("{}/../probe/gtk_app.py", env!("CARGO_MANIFEST_DIR"));
+    let mut child = std::process::Command::new("python3")
+        .arg(&app)
+        .spawn()
+        .expect("the GTK app starts");
+    // The app needs a moment to reach the accessibility bus.
+    let mut things = Vec::new();
+    for _ in 0..40 {
+        thread::sleep(Duration::from_millis(500));
+        if let Some(front) = system.front()
+            && front.title == "Mikuda AT-SPI Probe"
+            && let Some(found) = system.things(&front)
+            && found.iter().any(|thing| thing.name == "Save Document")
+        {
+            things = found;
+            break;
+        }
+    }
+    let button = things
+        .iter()
+        .find(|thing| thing.name == "Save Document")
+        .expect("the button is in the list");
+    assert_eq!(button.kind, "button");
+    assert!(button.area.width > 0 && button.area.height > 0);
+    assert!(
+        things.iter().any(|thing| thing.kind == "field"),
+        "the entry is a field: {things:?}"
+    );
+
+    // The name at the button's middle is the button's.
+    let (cx, cy) = (
+        button.area.x + button.area.width / 2,
+        button.area.y + button.area.height / 2,
+    );
+    let mut named = None;
+    for _ in 0..20 {
+        named = system.name_at(cx, cy);
+        if named.as_deref() == Some("Save Document") {
+            break;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(named.as_deref(), Some("Save Document"));
+    let area = system.area_at(cx, cy).expect("a box at the button");
+    assert!(area.contains(cx, cy));
+
+    let _ = child.kill();
+    let _ = child.wait();
 }

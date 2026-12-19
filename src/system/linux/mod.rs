@@ -25,6 +25,7 @@ mod session;
 mod stage;
 #[cfg(test)]
 mod tests;
+mod things;
 mod watch;
 
 pub struct Linux;
@@ -98,8 +99,16 @@ impl System for Linux {
         watch::watch_tab(when)
     }
 
-    fn name_at(&self, _: i32, _: i32) -> Option<String> {
-        None
+    fn name_at(&self, x: i32, y: i32) -> Option<String> {
+        things::at(x, y)
+    }
+
+    fn area_at(&self, x: i32, y: i32) -> Option<crate::screen::Rect> {
+        things::area(x, y)
+    }
+
+    fn things(&self, window: &Front) -> Option<Vec<super::Thing>> {
+        things::in_window(window)
     }
 
     fn windows(&self) -> Vec<OpenWindow> {
