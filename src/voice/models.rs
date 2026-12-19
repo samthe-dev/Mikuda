@@ -443,7 +443,10 @@ pub(super) fn begin(
                 going.progress.got = got;
             }
         };
-        let done = work(&stop, &tell);
+        // A fault in the work must still be told, not leave the
+        // download looking stuck for ever.
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&stop, &tell)))
+            .unwrap_or_else(|_| Err("The download broke. Try again.".into()));
         let mut going = going();
         match done {
             // Done: the file itself now says it is there.
@@ -477,7 +480,15 @@ fn fetch(
     url: &str,
     take: &mut dyn FnMut(&mut dyn Read) -> Result<(), String>,
 ) -> Result<(), String> {
+    // The system's own TLS, as everywhere else: without naming it, ureq
+    // looks for a provider this program does not carry, and the download
+    // thread dies before the first byte.
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     let agent = ureq::Agent::config_builder()
+        .tls_config(tls)
         .timeout_connect(Some(Duration::from_secs(20)))
         .build()
         .new_agent();

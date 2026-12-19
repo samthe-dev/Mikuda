@@ -27,7 +27,14 @@ const LONGEST: usize = 2_500;
 const NO_KEY: &str = "Add your Sarvam key first, in Settings, Voice.";
 
 fn agent() -> ureq::Agent {
+    // The system's own TLS, named, or ureq looks for a provider this
+    // program does not carry.
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     ureq::Agent::config_builder()
+        .tls_config(tls)
         .timeout_global(Some(ONE_TIME))
         // Errors are read here, not thrown.
         .http_status_as_error(false)
