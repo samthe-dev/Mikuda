@@ -16,7 +16,13 @@ use crate::{
     screen::{Monitor, Picture},
 };
 
+mod clipboard;
+mod open;
+mod open_windows;
+mod screen;
 mod session;
+#[cfg(test)]
+mod tests;
 
 /// Why a screen piece cannot work yet: not built, the wrong kind of
 /// session, or no desktop at all. The doctor shows these words as they are.
@@ -60,19 +66,19 @@ impl System for Linux {
     }
 
     fn monitors(&self) -> Result<Vec<Monitor>, String> {
-        Err(trouble())
+        screen::monitors()
     }
 
-    fn capture(&self, _: &Monitor) -> Result<Picture, String> {
-        Err(trouble())
+    fn capture(&self, monitor: &Monitor) -> Result<Picture, String> {
+        screen::capture(monitor)
     }
 
     fn front(&self) -> Option<Front> {
-        None
+        screen::front()
     }
 
     fn pointer(&self) -> (i32, i32) {
-        (0, 0)
+        screen::pointer()
     }
 
     fn send(&self, _: Input) -> Result<(), String> {
@@ -96,14 +102,30 @@ impl System for Linux {
     }
 
     fn windows(&self) -> Vec<OpenWindow> {
-        Vec::new()
+        open_windows::windows()
     }
 
-    fn window(&self, _: WindowAction, _: &str) -> bool {
-        false
+    fn window(&self, action: WindowAction, id: &str) -> bool {
+        open_windows::window(action, id)
     }
 
-    fn open(&self, _: &Launch) -> Result<(), String> {
-        Err(trouble())
+    fn open(&self, launch: &Launch) -> Result<(), String> {
+        open::open(launch)
+    }
+
+    fn free_area(&self, monitor: &Monitor) -> crate::screen::Rect {
+        screen::free_area(monitor)
+    }
+
+    fn copy(&self, text: &str) -> Result<(), String> {
+        clipboard::copy(text)
+    }
+
+    fn apps(&self) -> Vec<(String, Launch)> {
+        open::apps()
+    }
+
+    fn is_ours(&self, front: &Front) -> bool {
+        screen::is_ours(front)
     }
 }
